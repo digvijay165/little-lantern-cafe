@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useSite } from '../state';
 import { useTitle } from '../lib/hooks';
 import { money } from '../lib/format';
+import { itemPhoto } from '../lib/photos';
 import { QuantityStepper } from '../components/MenuItem';
 import { EmptyState, Loading } from '../components/ui';
 
@@ -30,6 +31,7 @@ export default function Cart() {
       <ul className="list-unstyled basket">
         {cart.lines.map(({ id, quantity, item }) => (
           <li key={id} className={`basket-line ${item.available ? '' : 'sold-out'}`}>
+            <img src={itemPhoto(item, 120)} alt="" width="56" height="56" loading="lazy" />
             <div className="flex-grow-1">
               <strong>{item.name}</strong>
               <div className="small text-muted">{money(item.priceCents)} each{item.available ? '' : ' · sold out'}</div>
@@ -40,7 +42,7 @@ export default function Cart() {
           </li>
         ))}
       </ul>
-      <div className="d-flex justify-content-between align-items-center border-top pt-3 mb-4">
+      <div className="d-flex justify-content-between align-items-center pt-4 mb-3">
         <span className="h5 mb-0">Total</span>
         <span className="h4 mb-0">{money(cart.total)}</span>
       </div>

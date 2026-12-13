@@ -14,9 +14,12 @@ export default function Visit() {
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${cafe.latitude},${cafe.longitude}`;
 
   return (
-    <div className="container py-5">
-      <h1 className="page-title">Hours &amp; location</h1>
-      <OpenBadge hours={hours} className="mb-4" />
+    <div className="container pb-5">
+      <header className="page-head">
+        <span className="eyebrow">Visit us</span>
+        <h1 className="page-title">Come and say hello.</h1>
+        <OpenBadge hours={hours} className="mt-2" />
+      </header>
       <div className="row g-4">
         <div className="col-lg-7">
           <div className="map-frame">

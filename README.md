@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://little-lantern-cafe.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/live_demo-little--lantern--cafe-7a3e1d?style=for-the-badge&logo=render&logoColor=white"></a>
-  <a href="https://github.com/digvijay165/cafe-website/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/digvijay165/cafe-website/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white"></a>
+  <a href="https://github.com/digvijay165/little-lantern-cafe/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/digvijay165/little-lantern-cafe/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white"></a>
   <img alt="React 18" src="https://img.shields.io/badge/React-18-61dafb?style=for-the-badge&logo=react&logoColor=white">
   <img alt="Bootstrap 5" src="https://img.shields.io/badge/Bootstrap-5-7952b3?style=for-the-badge&logo=bootstrap&logoColor=white">
   <img alt="Node.js" src="https://img.shields.io/badge/Node.js-22-5fa04e?style=for-the-badge&logo=nodedotjs&logoColor=white">
@@ -106,8 +106,8 @@
 You need Node.js 20 or newer. No database to install: locally the app runs on [PGlite](https://pglite.dev), which is real Postgres compiled to WebAssembly.
 
 ```bash
-git clone https://github.com/digvijay165/cafe-website.git
-cd cafe-website
+git clone https://github.com/digvijay165/little-lantern-cafe.git
+cd little-lantern-cafe
 npm install
 npm run build
 npm start
@@ -139,7 +139,7 @@ ADMIN_NAME="Your Name" ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='choose-a-pass
 
 ## 🌍 Deploy
 
-<a href="https://render.com/deploy?repo=https://github.com/digvijay165/cafe-website"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a>
+<a href="https://render.com/deploy?repo=https://github.com/digvijay165/little-lantern-cafe"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a>
 
 The button reads [`render.yaml`](render.yaml) and creates a free web service plus a free PostgreSQL database. When asked, set `OWNER_EMAILS` to your email, then sign up on the live site with that email to get the owner dashboard. Free Render databases expire after 30 days unless upgraded, and free web services sleep after 15 minutes without visits.
 

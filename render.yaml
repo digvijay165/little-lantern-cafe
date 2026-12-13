@@ -1,5 +1,5 @@
 # One-click deploy on Render: a free web service plus a free PostgreSQL database.
-# https://render.com/deploy?repo=https://github.com/digvijay165/cafe-website
+# https://render.com/deploy?repo=https://github.com/digvijay165/little-lantern-cafe
 services:
   - type: web
     name: little-lantern-cafe

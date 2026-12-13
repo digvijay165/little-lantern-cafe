@@ -1,6 +1,6 @@
 // Service worker: makes the site installable and keeps the app shell, menu and hours available
 // offline. Ordering and account calls always go to the network.
-const CACHE = 'lantern-v1';
+const CACHE = 'lantern-v2';
 const SHELL = ['/', '/icon.svg', '/hero.svg', '/manifest.webmanifest'];
 const OFFLINE_API = ['/api/menu', '/api/info'];
 

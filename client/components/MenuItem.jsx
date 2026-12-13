@@ -1,5 +1,6 @@
 import { useSite } from '../state';
 import { money } from '../lib/format';
+import { itemPhoto } from '../lib/photos';
 import { DIET_LABELS } from './ui';
 
 export function QuantityStepper({ id, name, quantity, setQuantity, small = false }) {
@@ -17,18 +18,22 @@ export default function MenuItem({ item }) {
   const quantity = cart.quantityOf(item.id);
   return (
     <article className={`menu-item ${item.available ? '' : 'sold-out'}`}>
-      <div className="flex-grow-1">
-        <div className="d-flex align-items-baseline gap-2 flex-wrap">
+      <img className="menu-item-photo" src={itemPhoto(item, 240)} alt="" loading="lazy" width="112" height="112"
+        onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />
+      <div className="menu-item-body">
+        <div className="d-flex align-items-center gap-2 flex-wrap">
           <h3 className="menu-item-name">{item.name}</h3>
           {item.tags.map(tag => <span key={tag} className={`diet diet-${tag}`}>{DIET_LABELS[tag] || tag}</span>)}
         </div>
         <p className="menu-item-description">{item.description}</p>
-        <p className="menu-item-price">{money(item.priceCents)}</p>
-      </div>
-      <div className="menu-item-action">
-        {!item.available ? <span className="badge text-bg-light border">Sold out today</span>
-          : quantity ? <QuantityStepper id={item.id} name={item.name} quantity={quantity} setQuantity={cart.setQuantity} />
-          : <button type="button" className="btn btn-outline-primary btn-sm px-3" onClick={() => cart.setQuantity(item.id, 1)} aria-label={`Add ${item.name} to basket`}>Add</button>}
+        <div className="menu-item-foot">
+          <p className="menu-item-price">{money(item.priceCents)}</p>
+          <div className="menu-item-action">
+            {!item.available ? <span className="badge text-bg-light border">Sold out today</span>
+              : quantity ? <QuantityStepper id={item.id} name={item.name} quantity={quantity} setQuantity={cart.setQuantity} />
+              : <button type="button" className="btn btn-primary btn-sm px-3" onClick={() => cart.setQuantity(item.id, 1)} aria-label={`Add ${item.name} to basket`}>+ Add</button>}
+          </div>
+        </div>
       </div>
     </article>
   );
