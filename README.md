@@ -1,19 +1,20 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Little Lantern Café: slow coffee, warm bakes, ordered ahead" width="100%">
+  <a href="https://little-lantern-cafe.resumeiq.workers.dev"><img src="docs/banner.png" alt="Little Lantern Café: good coffee, warm bakes and a quiet corner" width="100%"></a>
 </p>
 
 <p align="center">
-  <a href="https://little-lantern-cafe.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/live_demo-little--lantern--cafe-7a3e1d?style=for-the-badge&logo=render&logoColor=white"></a>
+  <a href="https://little-lantern-cafe.resumeiq.workers.dev"><img alt="Live site" src="https://img.shields.io/badge/live_site-open_the_caf%C3%A9-b8542a?style=for-the-badge&logo=cloudflare&logoColor=white"></a>
   <a href="https://github.com/digvijay165/little-lantern-cafe/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/digvijay165/little-lantern-cafe/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white"></a>
   <img alt="React 18" src="https://img.shields.io/badge/React-18-61dafb?style=for-the-badge&logo=react&logoColor=white">
   <img alt="Bootstrap 5" src="https://img.shields.io/badge/Bootstrap-5-7952b3?style=for-the-badge&logo=bootstrap&logoColor=white">
   <img alt="Node.js" src="https://img.shields.io/badge/Node.js-22-5fa04e?style=for-the-badge&logo=nodedotjs&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-RLS-4169e1?style=for-the-badge&logo=postgresql&logoColor=white">
-  <img alt="Docker" src="https://img.shields.io/badge/Docker-ready-2496ed?style=for-the-badge&logo=docker&logoColor=white">
+  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-f38020?style=for-the-badge&logo=cloudflare&logoColor=white">
+  <img alt="Neon Postgres" src="https://img.shields.io/badge/Neon-Postgres-00e599?style=for-the-badge&logo=postgresql&logoColor=white">
 </p>
 
 <p align="center">
-  <b><a href="https://little-lantern-cafe.onrender.com">Open the live site</a></b> ·
+  <b><a href="https://little-lantern-cafe.resumeiq.workers.dev">☕ Open the live site</a></b> ·
   <a href="#-features">Features</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-quick-start">Quick start</a> ·
@@ -26,7 +27,10 @@
 
 **Little Lantern Café** is a complete website for a neighbourhood café. Customers browse the menu, check the opening hours and find the café on a map. They can also **order ahead**: fill a basket, pick a 15-minute pickup slot and pay at the counter. Staff get a live dashboard to move orders from *received* to *ready*, mark items sold out and watch site stats.
 
-> **Live demo:** https://little-lantern-cafe.onrender.com. It runs on Render's free plan, so the first visit after a quiet spell can take about 30 seconds while the server wakes up.
+<p align="center">
+  <a href="https://little-lantern-cafe.resumeiq.workers.dev"><b>🌐 little-lantern-cafe.resumeiq.workers.dev</b></a><br>
+  <sub>Hosted free on Cloudflare Workers, with the database on Neon Postgres. No sleeping server: the site answers right away, from Cloudflare's network.</sub>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Little Lantern Café home page" width="900">
@@ -139,11 +143,36 @@ ADMIN_NAME="Your Name" ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='choose-a-pass
 
 ## 🌍 Deploy
 
+### Cloudflare Workers + Neon (free, what the live site uses)
+
+The React app is served as static files by Cloudflare, and the Express API runs in a Worker ([`server/worker.js`](server/worker.js), [`wrangler.toml`](wrangler.toml)). PostgreSQL lives on [Neon](https://neon.com) and is reached through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/), which keeps database connections warm close to the database.
+
+```bash
+npx wrangler login
+# 1. Create a Neon project (console.neon.tech, or `neon projects create`) and copy its direct connection string.
+# 2. Connect it to Cloudflare (caching off, so order status is always fresh):
+npx wrangler hyperdrive create little-lantern-db --caching-disabled --connection-string="postgresql://..."
+# 3. Put the id it prints into wrangler.toml under [[hyperdrive]], then:
+npm run deploy
+# 4. Make yourself the owner, then sign up on the live site with that email:
+npx wrangler secret put OWNER_EMAILS
+```
+
+The database tables and starter menu are created on the first request. Notes for this setup:
+
+- `SKIP_EMAIL_VERIFICATION = "1"` in `wrangler.toml` confirms new accounts straight away, because no email provider is set up. To send real emails, add `RESEND_API_KEY` and `MAIL_FROM` with `wrangler secret put`, set `PUBLIC_URL` to your site address, and remove that line.
+- `PBKDF2_ITERATIONS` is lowered to 100,000 to fit the Workers CPU budget per request. The count is stored with each password, so changing it later never locks anyone out.
+- Try it locally with `npx wrangler dev`, pointing `localConnectionString` in `wrangler.toml` at any Postgres.
+
+### Render
+
 <a href="https://render.com/deploy?repo=https://github.com/digvijay165/little-lantern-cafe"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a>
 
 The button reads [`render.yaml`](render.yaml) and creates a free web service plus a free PostgreSQL database. When asked, set `OWNER_EMAILS` to your email, then sign up on the live site with that email to get the owner dashboard. Free Render databases expire after 30 days unless upgraded, and free web services sleep after 15 minutes without visits.
 
-**Docker** (NGINX + app + Postgres on one server):
+### Docker
+
+NGINX + app + Postgres on one server:
 
 ```bash
 cp .env.example .env     # set PUBLIC_URL, STAFF_EMAILS, RESEND_API_KEY, POSTGRES_PASSWORD

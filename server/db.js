@@ -7,13 +7,33 @@ const fs = require('node:fs');
 const path = require('node:path');
 const seed = require('./seed');
 
-const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+// Read lazily: the Cloudflare Worker has no file system and passes the schema in with useSchema().
+let SCHEMA = null;
+const schema = () => (SCHEMA ??= fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+function useSchema(text) { SCHEMA = text; }
+
+// On Cloudflare Workers a connection opened while handling one request cannot be used by another,
+// so there the pool lives for a single request (see withRequestPool). Hyperdrive keeps the real
+// database connections warm, so opening a pool per request is cheap.
+const { AsyncLocalStorage } = require('node:async_hooks');
+const requestScope = new AsyncLocalStorage();
 
 class PgDriver {
-  constructor(url) {
-    const { Pool } = require('pg');
+  constructor(url, { perRequest = false } = {}) {
     this.kind = 'postgres';
-    this.pool = new Pool({ connectionString: url, max: Number(process.env.DB_POOL_SIZE || 10) });
+    this.url = url;
+    this.perRequest = perRequest;
+    if (!perRequest) this.shared = this.createPool();
+  }
+  createPool() {
+    const { Pool } = require('pg');
+    return new Pool({ connectionString: this.url, max: Number(process.env.DB_POOL_SIZE || (this.perRequest ? 3 : 10)) });
+  }
+  get pool() {
+    if (!this.perRequest) return this.shared;
+    const scope = requestScope.getStore();
+    if (!scope) throw new Error('No database scope for this request.');
+    return (scope.pool ??= this.createPool());
   }
   query(sql, params) { return this.pool.query(sql, params); }
   exec(sql) { return this.pool.query(sql); }
@@ -31,13 +51,21 @@ class PgDriver {
       client.release();
     }
   }
-  close() { return this.pool.end(); }
+  close() { return this.perRequest ? Promise.resolve() : this.shared.end(); }
+}
+
+// Runs fn with its own connection pool; returns fn's result and a promise that closes the pool.
+async function withRequestPool(fn) {
+  const scope = {};
+  const result = await requestScope.run(scope, fn);
+  return { result, done: scope.pool ? scope.pool.end().catch(() => {}) : Promise.resolve() };
 }
 
 class PgliteDriver {
   constructor(db, kind) { this.db = db; this.kind = kind; }
   static async open(dataDir) {
-    const { PGlite } = await import('@electric-sql/pglite');
+    const pgliteModule = '@electric-sql/pglite'; // a variable, so bundlers for the Worker build skip it
+    const { PGlite } = await import(pgliteModule);
     if (dataDir) fs.mkdirSync(dataDir, { recursive: true });
     const db = dataDir ? await PGlite.create(dataDir) : await PGlite.create();
     return new PgliteDriver(db, dataDir ? 'pglite' : 'memory');
@@ -50,11 +78,11 @@ class PgliteDriver {
 
 let driver = null;
 
-async function connect(url = process.env.DATABASE_URL) {
-  if (url && url.startsWith('postgres')) driver = new PgDriver(url);
+async function connect(url = process.env.DATABASE_URL, { perRequest = false } = {}) {
+  if (url && url.startsWith('postgres')) driver = new PgDriver(url, { perRequest });
   else if (url === 'memory://') driver = await PgliteDriver.open(null);
   else driver = await PgliteDriver.open(process.env.PGLITE_DIR || path.join(__dirname, '..', 'data', 'pgdata'));
-  await driver.exec(SCHEMA);
+  await driver.exec(schema());
   await createAppRole();
   await seed(driver);
   await require('./settings').load(driver);
@@ -98,6 +126,8 @@ function asUser(user, fn) {
 
 module.exports = {
   connect,
+  useSchema,
+  withRequestPool,
   query,
   asUser,
   get kind() { return driver?.kind; },

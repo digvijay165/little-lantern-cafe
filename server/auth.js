@@ -10,15 +10,28 @@ const TOKEN_HOURS = { verify: 24, reset: 1 };
 
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 
-function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
-  return { salt, hash: crypto.pbkdf2Sync(password, salt, 210000, 32, 'sha256').toString('hex') };
+// PBKDF2 strength. 210,000 rounds by default; hosts with a tight CPU budget per request (such as
+// Cloudflare Workers) can lower it with PBKDF2_ITERATIONS. A non-default count is stored in front
+// of the salt ("i100000$<salt>"), so changing the setting never breaks existing passwords.
+const DEFAULT_ITERATIONS = 210000;
+const ITERATIONS = Number(process.env.PBKDF2_ITERATIONS) || DEFAULT_ITERATIONS;
+
+function hashPassword(password, salt) {
+  if (!salt) {
+    salt = crypto.randomBytes(16).toString('hex');
+    if (ITERATIONS !== DEFAULT_ITERATIONS) salt = `i${ITERATIONS}$${salt}`;
+  }
+  const match = /^i(\d+)\$/.exec(salt);
+  const iterations = match ? Number(match[1]) : DEFAULT_ITERATIONS;
+  return { salt, hash: crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256').toString('hex') };
 }
 
 // Unknown emails still pay for a full hash so response times do not reveal which accounts exist.
-const DUMMY = hashPassword(crypto.randomBytes(16).toString('hex'));
+let dummy = null;
 function checkPassword(user, password) {
-  const { hash } = hashPassword(password, user ? user.password_salt : DUMMY.salt);
-  const expected = user ? user.password_hash : DUMMY.hash;
+  dummy ??= hashPassword(crypto.randomBytes(16).toString('hex'));
+  const { hash } = hashPassword(password, user ? user.password_salt : dummy.salt);
+  const expected = user ? user.password_hash : dummy.hash;
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(expected, 'hex')) && Boolean(user);
 }
 

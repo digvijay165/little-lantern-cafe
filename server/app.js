@@ -10,7 +10,8 @@ const hours = require('./hours');
 const mailer = require('./mailer');
 const limits = require('./rate-limit');
 
-const DIST = path.join(__dirname, '..', 'dist');
+// On Cloudflare Workers there is no __dirname; static files are served by Workers assets instead.
+const DIST = typeof __dirname === 'undefined' ? '/dist' : path.join(__dirname, '..', 'dist');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Paths the React app knows. Anything else gets the app with a real 404 status.
@@ -40,6 +41,13 @@ function limit(req, key, max, windowMs) {
   const wait = limits.hit(key, max, windowMs);
   if (wait) fail(429, `Too many attempts. Please wait ${wait > 90 ? `${Math.ceil(wait / 60)} minutes` : `${wait} seconds`} and try again.`, { retryAfter: wait });
 }
+
+// Behind Cloudflare every request comes from its edge, so use the visitor address it passes on.
+const clientIp = req => req.headers['cf-connecting-ip'] || req.ip;
+
+// Without an email provider nobody could confirm their address, so a deployment can turn the
+// check off with SKIP_EMAIL_VERIFICATION=1. New accounts are then treated as confirmed.
+const skipVerification = () => process.env.SKIP_EMAIL_VERIFICATION === '1';
 
 function requireUser(req) {
   if (!req.user) fail(401, 'Please log in to continue.');
@@ -148,9 +156,9 @@ function createApp() {
   // For uptime monitors (UptimeRobot) and the host's health checks. Registered before the API
   // middleware so it skips rate limits and cookies; GET and HEAD both work.
   app.get('/healthz', health);
-  app.use('/api', sameOrigin, express.json({ limit: '32kb' }), auth.loadUser);
+  app.use('/api', sameOrigin, express.json({ limit: '32kb' }), (req, res, next) => { req.body ??= {}; next(); }, auth.loadUser);
   app.use('/api', (req, res, next) => {
-    try { limit(req, `api:${req.ip}`, 300, 60_000); next(); } catch (error) { next(error); }
+    try { limit(req, `api:${clientIp(req)}`, 300, 60_000); next(); } catch (error) { next(error); }
   });
 
   // ---- Site information ----------------------------------------------------------------------
@@ -183,7 +191,7 @@ function createApp() {
   app.get('/api/auth/me', (req, res) => res.json({ user: auth.publicUser(req.user) }));
 
   app.post('/api/auth/signup', route(async (req, res) => {
-    limit(req, `signup:${req.ip}`, 5, 60 * 60_000);
+    limit(req, `signup:${clientIp(req)}`, 5, 60 * 60_000);
     const name = clean(req.body.name, 60);
     const email = clean(req.body.email, 200).toLowerCase();
     const fields = {};
@@ -197,17 +205,17 @@ function createApp() {
     const { salt, hash } = auth.hashPassword(req.body.password);
     const role = auth.configuredRole(email, 'customer');
     const { rows: [user] } = await db.query(
-      'insert into users (name, email, password_hash, password_salt, role) values ($1, $2, $3, $4, $5) returning *',
+      `insert into users (name, email, password_hash, password_salt, role, email_verified_at) values ($1, $2, $3, $4, $5, ${skipVerification() ? 'now()' : 'null'}) returning *`,
       [name, email, hash, salt, role]
     );
-    await sendVerificationEmail(user);
+    if (!skipVerification()) await sendVerificationEmail(user);
     await auth.startSession(res, user.id);
     res.status(201).json({ user: auth.publicUser(user) });
   }));
 
   app.post('/api/auth/login', route(async (req, res) => {
     const email = clean(req.body.email, 200).toLowerCase();
-    limit(req, `login-ip:${req.ip}`, 20, 15 * 60_000);
+    limit(req, `login-ip:${clientIp(req)}`, 20, 15 * 60_000);
     const locked = limits.blocked(`login-email:${email}`, 5);
     if (locked) fail(429, `Too many failed attempts for this account. Try again in ${Math.ceil(locked / 60)} minutes or reset your password.`);
     const { rows: [user] } = await db.query('select * from users where email = $1', [email]);
@@ -231,7 +239,7 @@ function createApp() {
   }));
 
   app.post('/api/auth/verify', route(async (req, res) => {
-    limit(req, `verify:${req.ip}`, 20, 15 * 60_000);
+    limit(req, `verify:${clientIp(req)}`, 20, 15 * 60_000);
     const userId = await auth.useToken(req.body.token, 'verify');
     if (!userId) fail(400, 'This confirmation link has expired or was already used. Log in and send yourself a new one.');
     const { rows: [user] } = await db.query('update users set email_verified_at = coalesce(email_verified_at, now()) where id = $1 returning *', [userId]);
@@ -250,7 +258,7 @@ function createApp() {
   app.post('/api/auth/forgot', route(async (req, res) => {
     const email = clean(req.body.email, 200).toLowerCase();
     if (!EMAIL.test(email)) fail(400, 'Enter a valid email address.', { fields: { email: 'Enter a valid email address.' } });
-    limit(req, `forgot-ip:${req.ip}`, 5, 15 * 60_000);
+    limit(req, `forgot-ip:${clientIp(req)}`, 5, 15 * 60_000);
     limit(req, `forgot-email:${email}`, 3, 60 * 60_000);
     const { rows: [user] } = await db.query('select * from users where email = $1', [email]);
     if (user) {
@@ -261,7 +269,7 @@ function createApp() {
   }));
 
   app.post('/api/auth/reset', route(async (req, res) => {
-    limit(req, `reset:${req.ip}`, 10, 15 * 60_000);
+    limit(req, `reset:${clientIp(req)}`, 10, 15 * 60_000);
     const fields = {};
     validatePassword(req.body.password, fields);
     checkFields(fields);
@@ -461,7 +469,7 @@ function createApp() {
   // ---- Analytics and error tracking -----------------------------------------------------------
 
   app.post('/api/telemetry/view', route(async (req, res) => {
-    limit(req, `view:${req.ip}`, 120, 60_000);
+    limit(req, `view:${clientIp(req)}`, 120, 60_000);
     const pathName = clean(req.body.path, 200);
     if (!pathName.startsWith('/')) fail(400, 'Bad path.');
     let referrer = '';
@@ -472,7 +480,7 @@ function createApp() {
   }));
 
   app.post('/api/telemetry/error', route(async (req, res) => {
-    limit(req, `error:${req.ip}`, 20, 60_000);
+    limit(req, `error:${clientIp(req)}`, 20, 60_000);
     await db.query('insert into error_reports (source, message, detail, path) values ($1, $2, $3, $4)', ['browser', clean(req.body.message, 500) || 'Unknown error', clean(req.body.detail, 4000), clean(req.body.path, 200)]);
     res.status(204).end();
   }));
@@ -490,7 +498,7 @@ function createApp() {
     }
   }));
 
-  app.get('*', (req, res) => {
+  app.get('/{*path}', (req, res) => {
     const index = path.join(DIST, 'index.html');
     if (!fs.existsSync(index)) return res.status(503).type('text').send('The site has not been built yet. Run `npm run build`.');
     res.status(CLIENT_ROUTES.some(pattern => pattern.test(req.path)) ? 200 : 404);

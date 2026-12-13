@@ -1,0 +1,30 @@
+# Cloudflare Workers deployment. See README "Deploy to Cloudflare".
+name = "little-lantern-cafe"
+main = "server/worker.js"
+compatibility_date = "2025-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Lets server/worker.js import the database schema as text.
+rules = [{ type = "Text", globs = ["**/*.sql"], fallthrough = true }]
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/healthz"]
+
+[vars]
+NODE_ENV = "production"
+# No email provider is set up, so accounts are confirmed straight away. Remove this line after
+# adding RESEND_API_KEY and MAIL_FROM (wrangler secret put) to send real confirmation emails.
+SKIP_EMAIL_VERIFICATION = "1"
+# Workers have a small CPU budget per request; this keeps password hashing inside it.
+PBKDF2_ITERATIONS = "100000"
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "54339b37513245b98488e31fe8a6d26d"
+# Used by `wrangler dev`: any local Postgres works, e.g. `npx @electric-sql/pglite-socket --port=55432 --max-connections=10`.
+localConnectionString = "postgres://postgres:postgres@127.0.0.1:55432/postgres"
+
+[observability]
+enabled = true

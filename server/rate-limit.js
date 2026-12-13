@@ -3,8 +3,14 @@
 const windows = new Map();
 
 // Returns 0 when the action is allowed, or the number of seconds to wait before trying again.
+let calls = 0;
+function prune(now) {
+  for (const [key, entry] of windows) if (entry.resetAt <= now) windows.delete(key);
+}
+
 function hit(key, max, windowMs) {
   const now = Date.now();
+  if (++calls % 500 === 0) prune(now);
   let entry = windows.get(key);
   if (!entry || entry.resetAt <= now) {
     entry = { count: 0, resetAt: now + windowMs };
@@ -24,10 +30,5 @@ function blocked(key, max) {
 function reset(key) {
   windows.delete(key);
 }
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of windows) if (entry.resetAt <= now) windows.delete(key);
-}, 60_000).unref();
 
 module.exports = { hit, blocked, reset };
